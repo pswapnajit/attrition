@@ -1,0 +1,3 @@
+Review the uncommitted UI code in web/src/app/ (App.tsx, SeriesView.tsx, DraftBoard.tsx, Scouting.tsx, Method.tsx, model.ts) and attrition/cli.py. Read .junie/guidelines.md first.
+Focus on: correctness bugs (state that goes stale between games of a series, wrong side/team mapping on the draft board, Fearless locks not applied, win chance computed from the wrong perspective), React/Preact hook mistakes (missing dependencies that cause stale values), and anything in cli.py that could expose the local GRID data beyond 127.0.0.1.
+Report each finding with file, line, the failure scenario, and a suggested fix. Do not edit files.

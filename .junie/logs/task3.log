@@ -1,0 +1,113 @@
+Authenticated successfully
+! Running: cat .junie/guidelines.md 2>/dev/null | head -100
+● Found "web/src/app/*" 
+web/src/app/App.tsx
+web/src/app/DraftBoard.tsx
+web/src/app/Method.tsx
+web/src/app/Scouting.tsx
+web/src/app/SeriesView.tsx
+...
+2 files more
+● cat .junie/guidelines.md 2>/dev/null | head -100
+The guidelines file for the Attrition project was successfully retrieved, containing rules for handling GRID data, code standards, draft mechanics, and testing commands.
+● Opened file
+attrition/cli.py
+The CLI module for the attrition application was opened, showing command definitions for building, serving, and generating demo data.
+● Opened file
+web/src/app/model.ts
+The model.ts file was opened, showing TypeScript code with imports, interfaces, and utility functions for handling league data, win probability models, and file downloads.
+● Opened file
+web/src/app/App.tsx
+The App.tsx file was opened, displaying the main application component with imports, hooks, and UI structure including draft board, scouting, and series forecast views.
+● Opened file
+web/src/app/SeriesView.tsx
+The SeriesView.tsx file was opened, displaying a React component with 253 lines that manages series forecasting and planning functionality.
+● Opened file
+web/src/app/DraftBoard.tsx
+The DraftBoard.tsx component file was opened, containing 307 lines of code for managing draft board functionality in a Preact application.
+● Opened file
+web/src/app/Scouting.tsx
+The Scouting.tsx component file was opened, showing a React component with 257 lines that handles team scouting data display and forecasting functionality.
+● Opened file
+web/src/app/Method.tsx
+The Method.tsx component file was opened, containing React/Preact code for displaying prediction methods and data visualization with 200 lines total.
+● Found "export (function|interface|type) (ForcedPick|forecastSeries|planSeries|SeriesOptions)" in web/src/engine
+web/src/engine/series.ts [6—10]
+web/src/engine/series.ts [12—16]
+web/src/engine/series.ts [64—68]
+web/src/engine/series.ts [187—191]
+● Opened file
+web/src/engine/winprob.ts
+The winprob.ts file was opened, which contains a draft win probability model using Elo rating and draft factors (comfort and meta) with logistic regression training and testing logic.
+● Opened file
+web/src/engine/series.ts
+The series.ts file was opened, containing logic for managing draft picks, bans, and strategic recommendations in a competitive gaming context.
+● Found "export function matchContext|interface MatchContext|export function scoreSlot|export function assignRoles" in web/src/engine/predict.ts
+web/src/engine/predict.ts [22—26]
+web/src/engine/predict.ts [104—108]
+web/src/engine/predict.ts [136—140]
+web/src/engine/predict.ts [182—186]
+● Found "0\.0\.0\.0|HOST|bind|getenv|environ" in attrition
+attrition/cache.py [14—18]
+attrition/cli.py [5—9]
+attrition/grid.py [19—23]
+● Opened file
+attrition/cache.py
+The cache.py file was opened, which contains functions for managing a local git-ignored cache of games extracted from GRID feeds.
+● Searched "Access-Control|Allow-Origin|CORS" 
+No matches found
+● Found "teamGames\(|interface TeamGame|\bwon:|activeTeams\(" in web/src/engine/league.ts
+web/src/engine/league.ts [14—18]
+web/src/engine/league.ts [20—24]
+web/src/engine/league.ts [95—99]
+web/src/engine/league.ts [173—177]
+web/src/engine/league.ts [179—183]
+...
+1 files more
+● Found "winChance\(|teamGames\(|\.won\b|g\.winner" in web/src/app
+web/src/app/App.tsx [48—52]
+web/src/app/App.tsx [124—128]
+web/src/app/App.tsx [201—207]
+web/src/app/DraftBoard.tsx [31—35]
+web/src/app/DraftBoard.tsx [51—55]
+...
+4 files more
+● TASK RESULT
+### Summary
+- Reviewed `web/src/app/{App,SeriesView,DraftBoard,Scouting,Method}.tsx`, `model.ts`, and `attrition/cli.py` per `.junie/guidelines.md`. No files were edited (read-only review as requested).
+- Found two concrete correctness/hook bugs in `DraftBoard.tsx` and one data-exposure gap in `cli.py`; other files (`SeriesView.tsx`, `Scouting.tsx`, `Method.tsx`, `model.ts`) look sound aside from minor non-exploitable dependency nits.
+### Findings
+**1. `web/src/app/DraftBoard.tsx` — stale side mapping → wrong team columns & wrong-perspective win chance (missing hook dependency)**
+- Lines 23, 26–29:
+  ```
+  const [usSide, setUsSide] = useState<Side>(nextSide);
+  ...
+  useEffect(() => {
+    setUsSide(nextSide);
+    setActions([]);
+  }, [played.length, opts.us, opts.them]);
+  ```
+  `nextSide` (a prop derived in `App.tsx` from `firstSide`/`played`) is read but not listed as a dependency.
+- Failure scenario: coach opens the Draft tab for the upcoming game, then flips the "G1 side" toggle in the header (`setFirstSide` in `App.tsx`, lines 169–173) *before* making any pick. `played.length`, `opts.us`, `opts.them` are all unchanged, so the effect never re-fires and `usSide` keeps the old value. Everything downstream is then computed for the wrong side: `blueId`/`redId` (lines 37–38), `ctx = ctxFor(...)` (line 39), the two `TeamColumn`s (lines 117, 231 — wrong team shown under "blue"/"red", wrong `us`/`is-us` styling), and `win = winChance(data, ctx, usSide, ...)` (line 53) — the win-% meter ends up reporting the chance for the opposite side of what the header says.
+- Fix: add `nextSide` to the dependency array: `}, [played.length, opts.us, opts.them, nextSide]);`
+**2. `web/src/app/DraftBoard.tsx` — Fearless lock not checked for committed/planned picks**
+- Line 85:
+  ```
+  const planned = forced.filter((f) => f.game === gameNo && !used.has(f.champion));
+  ```
+  only excludes champions already used *in the current game* (`used`), not champions already locked by Fearless from earlier games (`locked`, built at line 40).
+- Failure scenario: coach commits "pick Champion X in G3" from the Series-plan tab; Champion X ends up picked by either team in G1 or G2 (normal draft flow). When G3 starts, the "Planned for this game" chip (lines 127–136) still renders Champion X as a clickable suggestion — misleading, since `act()` will silently no-op on it (line 81 does check `locked`), so the coach's plan silently breaks with no replacement suggested.
+- Fix: `forced.filter((f) => f.game === gameNo && !used.has(f.champion) && !locked.has(f.champion))`.
+**3. `attrition/cli.py` — GRID data servable via DNS-rebinding despite the 127.0.0.1 bind**
+- `_cmd_serve` (line 78) correctly binds only to `127.0.0.1`, and `_Handler.do_GET` (lines 47–61) serves the cached GRID bundle for `/api/games` — but it never validates the incoming `Host` header.
+- Failure scenario: binding to the loopback interface stops *remote* hosts from connecting, but it does **not** stop a malicious page open in the same browser from reading the data via DNS rebinding: an attacker's page is loaded from `evil.example` (passing any same-origin checks), the attacker's DNS then rebinds `evil.example` to `127.0.0.1` with a short TTL, and the browser now treats `http://evil.example:<port>/api/games` as same-origin, so the page's JS can `fetch()` and read the local GRID cache — all without ever reaching past the loopback interface itself.
+- Fix: in `do_GET`, before serving `/api/games`, reject requests whose `Host` header isn't exactly `127.0.0.1:<port>` (or `localhost:<port>`), e.g. `if self.headers.get("Host", "").split(":")[0] not in ("127.0.0.1", "localhost"): self.send_error(403); return`.
+**Minor/low-risk notes (not blocking):**
+- `App.tsx` lines 101–113 (the series-simulation `useEffect`) reads `played` but only lists `[opts, forced]` as deps; this happens to be safe today only because `opts`'s own `useMemo` (lines 85–97) already includes `played`, so `opts` gets a new reference whenever `played` changes — fragile but not currently stale.
+- `App.tsx` lines 54–56 (`them` reset effect) and `Scouting.tsx` lines 23–25 (`useMemo`s for `td`/`mp`/`pools`) omit `opponents`/`league` from their dependency arrays; currently harmless because those values are effectively stable within a session, but would be a real staleness risk if `league`/`teams` ever became reloadable at runtime.
+- `SeriesView.tsx` line 206, `Commitments`'s `useState(nextGame)` doesn't resync if `nextGame` advances — currently masked because `SeriesView` unmounts/remounts whenever the user leaves/returns to the "series" tab (which is required to finish a game via the Draft tab), so no live repro was found, but it is a latent bug if the mounting structure changes.
+### Verification
+- Read-only review; cross-checked side/perspective logic against `web/src/engine/winprob.ts` (`predictWin` returns P(blue wins), confirmed consistent with `winChance`'s `usSide === 'blue' ? p : 1 - p`), `web/src/engine/predict.ts` (`matchContext(league, blueId, redId, asOf)` signature), and `web/src/engine/league.ts` (`TeamGame.won = g.winner_id === teamId`) to confirm the bugs are isolated to the two `DraftBoard.tsx` issues above rather than the engine.
+- No automated tests were run since this was a read-only analysis with no code changes, per the issue's "Do not edit files" instruction.
+### Notes
+- As instructed, no files were modified; all three findings above (plus the listed minor items) are reported for the maintainer to fix.
