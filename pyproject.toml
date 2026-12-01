@@ -1,0 +1,27 @@
+[project]
+name = "attrition"
+version = "0.1.0"
+description = "Fearless Draft war room for League of Legends coaches, built on official GRID esports data."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["zstandard>=0.22"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+attrition = "attrition.cli:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["attrition*"]
+
+[tool.setuptools.package-data]
+attrition = ["web/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

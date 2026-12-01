@@ -1,0 +1,24 @@
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+# Everything derived from the GRID data lives here (never commit)
+.attrition/
+cache/
+# Python / Node
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+build/
+web/node_modules/
+.DS_Store
+
+# built UI (made by `npm run build`, shipped in the wheel, not committed)
+attrition/web/
+web/dist-pages/
+.claude/
+.pytest_cache/
