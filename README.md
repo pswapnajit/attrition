@@ -3,7 +3,7 @@
 **A Fearless Draft war room for League of Legends coaches.** In Fearless, every champion picked in a series is gone for both teams for the rest of that series. Attrition forecasts whose comfort picks run out first, and which picks make the opponent's run out faster.
 
 **Live demo (fictional league, no install):** https://pswapnajit.github.io/attrition/
-**Video (under 3 min):** _link added on submission_
+**Video (2:24):** https://youtu.be/3_0gyquddl0
 
 ![Series plan: pool erosion with a what-if commitment applied](docs/series-whatif.png)
 
