@@ -65,7 +65,11 @@ export function mulberry32(seed: number) {
  */
 export function forecastSeries(league: League, o: SeriesOptions): SeriesForecast {
   const iterations = o.iterations ?? 200;
-  const rnd = mulberry32(o.seed ?? 42);
+  const seed = o.seed ?? 42;
+  // Common random numbers: one uniform per (iteration, game, slot). A what-if run then uses the
+  // same draws as the baseline wherever its state is the same, so the difference between the two
+  // forecasts is the effect of the commitment, not sampling noise.
+  const draw = (it: number, g: number, seq: number) => mulberry32(Math.imul(seed + 1, 0x9e3779b1) ^ Math.imul(it + 1, 0x85ebca6b) ^ Math.imul(g * 32 + seq + 1, 0xc2b2ae35))();
   const played = o.played ?? [];
   const ctxUsBlue = matchContext(league, o.us, o.them, o.asOf);
   const ctxUsRed: MatchContext = {
@@ -126,7 +130,8 @@ export function forecastSeries(league: League, o: SeriesOptions): SeriesForecast
             slot.kind === 'pick'
               ? new Set(forcedNow.filter((x) => x.team !== team).map((x) => x.champion))
               : new Set(forcedNow.map((x) => x.champion));
-          champion = sampleSlot(league, ctx, state, slot.kind, slot.side, rnd, exclude);
+          const u = draw(it, g, slot.seq);
+          champion = sampleSlot(league, ctx, state, slot.kind, slot.side, () => u, exclude);
           if (!champion) break;
         }
         state.actions.push({ seq: slot.seq, kind: slot.kind, side: slot.side, champion });

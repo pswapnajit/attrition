@@ -305,7 +305,7 @@ def _decide_winner(rng: random.Random, blue: _TeamGen, red: _TeamGen, blue_playe
 
 
 def _macro_events(
-    rng: random.Random, blue: _TeamGen, red: _TeamGen, blue_players: list[Player], red_players: list[Player]
+    rng: random.Random, blue: _TeamGen, red: _TeamGen, blue_players: list[Player], red_players: list[Player], winner: _TeamGen
 ) -> list[MacroEvent]:
     macro: list[MacroEvent] = []
     blue_jg_id = next(p.player_id for p in blue_players if p.role == "jungle")
@@ -333,40 +333,43 @@ def _macro_events(
     macro.append(MacroEvent(t=round(rng.uniform(170, 260), 1), kind="scuttle_top", team_id=top_team, player_id=top_pid))
     macro.append(MacroEvent(t=round(rng.uniform(170, 260), 1), kind="scuttle_bot", team_id=bot_team, player_id=bot_pid))
 
-    fb_team, fb_players = (blue, blue_players) if rng.random() < 0.5 else (red, red_players)
-    fb_player = rng.choice(fb_players)
-    macro.append(
-        MacroEvent(
-            t=round(rng.uniform(90, 480), 1),
-            kind="first_blood",
-            team_id=fb_team.team_id,
-            player_id=fb_player.player_id,
-            x=round(rng.uniform(0, 15000), 1),
-            y=round(rng.uniform(0, 15000), 1),
-        )
-    )
+    # Same event kinds as the GRID ingest (grid.py): "kill", "tower", "void_grub", "herald", "dragon".
+    # The eventual winner gets a mild edge on early objectives, as in real games.
+    def side(edge: float) -> tuple[_TeamGen, list[Player]]:
+        win_blue = winner is blue
+        p_blue = 0.5 + (edge if win_blue else -edge)
+        return (blue, blue_players) if rng.random() < p_blue else (red, red_players)
 
-    grub_team = blue if rng.random() < 0.55 else red
-    macro.append(
-        MacroEvent(
-            t=round(rng.uniform(300, 600), 1),
-            kind="void_grub",
-            team_id=grub_team.team_id,
-            player_id=grub_team.players["jungle"].player_id,
-        )
-    )
+    t = rng.uniform(90, 420)
+    for _ in range(rng.randint(2, 6)):
+        team, players = side(0.08)
+        macro.append(MacroEvent(t=round(t, 1), kind="kill", team_id=team.team_id, player_id=rng.choice(players).player_id,
+                                x=round(rng.uniform(0, 15000), 1), y=round(rng.uniform(0, 15000), 1)))
+        t += rng.uniform(40, 200)
 
-    dragon_team = blue if rng.random() < 0.5 else red
-    dragon_type = rng.choice(["infernalDrake", "oceanDrake", "mountainDrake", "cloudDrake", "hextechDrake", "chemtechDrake"])
-    macro.append(
-        MacroEvent(
-            t=round(rng.uniform(360, 700), 1),
-            kind="dragon",
-            team_id=dragon_team.team_id,
-            detail=dragon_type,
-        )
-    )
+    for i in range(3):
+        team, _ = side(0.1)
+        macro.append(MacroEvent(t=round(rng.uniform(330, 560) + i * 15, 1), kind="void_grub", team_id=team.team_id,
+                                player_id=team.players["jungle"].player_id, detail=f"voidGrub{i + 1}"))
+    if rng.random() < 0.6:
+        team, _ = side(0.1)
+        macro.append(MacroEvent(t=round(rng.uniform(900, 1150), 1), kind="herald", team_id=team.team_id,
+                                player_id=team.players["jungle"].player_id, detail="riftHerald"))
 
+    for i in range(rng.randint(1, 3)):
+        team, _ = side(0.1)
+        dragon_type = rng.choice(["infernalDrake", "oceanDrake", "mountainDrake", "cloudDrake", "hextechDrake", "chemtechDrake"])
+        macro.append(MacroEvent(t=round(rng.uniform(360, 700) + i * 330, 1), kind="dragon", team_id=team.team_id, detail=dragon_type))
+
+    t = rng.uniform(660, 1000)
+    for _ in range(rng.randint(1, 4)):
+        team, players = side(0.15)
+        other = "red" if team is blue else "blue"
+        macro.append(MacroEvent(t=round(t, 1), kind="tower", team_id=team.team_id, player_id=rng.choice(players).player_id,
+                                detail=f"{other}-turret-{rng.choice(['top', 'mid', 'bot'])}-1"))
+        t += rng.uniform(60, 220)
+
+    macro = [m for m in macro if m.t <= 20 * 60]
     macro.sort(key=lambda m: m.t)
     return macro
 
@@ -400,7 +403,7 @@ def _play_series(
         draft, blue_players, red_players, picks = _draft_game(rng, blue, red, locked)
         locked |= set(picks)
         winner = _decide_winner(rng, blue, red, blue_players, red_players)
-        macro = _macro_events(rng, blue, red, blue_players, red_players)
+        macro = _macro_events(rng, blue, red, blue_players, red_players, winner)
         started_at = (base + timedelta(minutes=(game_number - 1) * 55)).strftime("%Y-%m-%dT%H:%M:%SZ")
         games.append(
             Game(

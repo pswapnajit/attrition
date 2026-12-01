@@ -5,7 +5,8 @@ import type { Game, Player } from './types';
  * Draft win model: Elo for team strength, plus two draft terms that a coach can act on.
  *   comfort: how much the assigned players have played their champions (last 365 days)
  *   meta:    how the picked champions have been doing league-wide on recent patches
- * Logistic regression, trained on games before the cutoff and tested on games after it.
+ * Logistic regression (draft weights constrained to be >= 0), trained on games before the cutoff
+ * and tested on games after it.
  */
 
 export interface EloTable {
@@ -180,8 +181,10 @@ export function trainWinModel(league: League, cutoff: number, l2 = 0.01, epochs 
       b -= (lr * gb) / n;
       we -= lr * (ge / n + l2 * we);
       if (useDraft) {
-        wc -= lr * (gc / n + l2 * wc);
-        wm -= lr * (gm / n + l2 * wm);
+        // Sign constraint: playing a comfort champion, or one in good form, can only help.
+        // On small samples the unconstrained fit can flip a sign through noise alone.
+        wc = Math.max(0, wc - lr * (gc / n + l2 * wc));
+        wm = Math.max(0, wm - lr * (gm / n + l2 * wm));
       }
     }
     return { b, we, wc, wm };
